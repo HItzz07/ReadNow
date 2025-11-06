@@ -4,9 +4,19 @@ import { useNavigate } from "react-router-dom";
 import { dbClient, isLocalDB } from "@/lib/db-config";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { BookOpen, Upload, LogOut, FileText, Highlighter } from "lucide-react";
+import { BookOpen, Upload, LogOut, FileText, Highlighter, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import ePub from "epubjs";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 
 interface Book {
   id: string;
@@ -27,6 +37,8 @@ const Library = () => {
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
+  const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
+  const [bookToDelete, setBookToDelete] = useState<string | null>(null);
 
   useEffect(() => {
     fetchBooks();
@@ -93,6 +105,81 @@ const Library = () => {
     }
   };
 
+  const handleDeleteBook = async (bookId: string) => {
+    setBookToDelete(bookId);
+    setDeleteDialogOpen(true);
+  };
+
+  const confirmDeleteBook = async () => {
+    if (!bookToDelete) return;
+
+    try {
+      // Find the book to get file paths
+      const book = books.find(b => b.id === bookToDelete);
+      if (!book) {
+        toast.error("Book not found");
+        return;
+      }
+
+      // Delete from database
+      const { error: deleteError } = await dbClient
+        .from("books")
+        .delete()
+        .eq("id", bookToDelete);
+
+      if (deleteError) {
+        console.error("Error deleting book:", deleteError);
+        toast.error("Failed to delete book");
+        return;
+      }
+
+      // Delete files from IndexedDB if using local storage
+      if (isLocalDB) {
+        const storage = dbClient.storage.from('books') as any;
+        
+        // Delete EPUB file
+        if (book.file_path) {
+          try {
+            await storage.remove([book.file_path]);
+          } catch (err) {
+            console.error("Error deleting EPUB file:", err);
+          }
+        }
+
+        // Delete cover image
+        if (book.cover_url && book.cover_url.startsWith('indexeddb://')) {
+          const coverPath = book.cover_url.replace('indexeddb://', '');
+          try {
+            await storage.remove([coverPath]);
+          } catch (err) {
+            console.error("Error deleting cover file:", err);
+          }
+        }
+
+        // Clean up blob URL
+        if (coverUrls[bookToDelete]) {
+          URL.revokeObjectURL(coverUrls[bookToDelete]);
+          setCoverUrls(prev => {
+            const newUrls = { ...prev };
+            delete newUrls[bookToDelete];
+            return newUrls;
+          });
+        }
+      }
+
+      // Update local state
+      setBooks(prevBooks => prevBooks.filter(b => b.id !== bookToDelete));
+      toast.success("Book deleted successfully");
+      
+    } catch (error) {
+      console.error("Error deleting book:", error);
+      toast.error("Failed to delete book");
+    } finally {
+      setDeleteDialogOpen(false);
+      setBookToDelete(null);
+    }
+  };
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -156,6 +243,23 @@ const Library = () => {
       await book.ready;
 
       const metadata = await book.loaded.metadata;
+      
+      // Check for duplicate books (same title and author)
+      const bookTitle = metadata.title || "Unknown";
+      const bookAuthor = metadata.creator || null;
+      
+      const existingBook = books.find(b => {
+        const titleMatch = b.title.toLowerCase() === bookTitle.toLowerCase();
+        const authorMatch = (!b.author && !bookAuthor) || 
+                          (b.author && bookAuthor && b.author.toLowerCase() === bookAuthor.toLowerCase());
+        return titleMatch && authorMatch;
+      });
+
+      if (existingBook) {
+        toast.error(`This book "${bookTitle}" is already in your library`);
+        setUploading(false);
+        return;
+      }
       
       // Create a safe filename
       const timestamp = Date.now();
@@ -342,11 +446,13 @@ const Library = () => {
             {books.map((book) => (
               <Card
                 key={book.id}
-                className="cursor-pointer hover:shadow-lg transition-all hover:scale-105 group"
-                onClick={() => openBook(book.id)}
+                className="cursor-pointer hover:shadow-lg transition-all hover:scale-105 group relative"
               >
                 <CardContent className="p-0">
-                  <div className="aspect-[2/3] bg-gradient-to-br from-primary/10 to-primary/5 rounded-t-lg flex items-center justify-center overflow-hidden">
+                  <div 
+                    className="aspect-[2/3] bg-gradient-to-br from-primary/10 to-primary/5 rounded-t-lg flex items-center justify-center overflow-hidden"
+                    onClick={() => openBook(book.id)}
+                  >
                     {coverUrls[book.id] ? (
                       <img
                         src={coverUrls[book.id]}
@@ -357,7 +463,7 @@ const Library = () => {
                       <BookOpen className="h-16 w-16 text-primary/30" />
                     )}
                   </div>
-                  <div className="p-4">
+                  <div className="p-4" onClick={() => openBook(book.id)}>
                     <h3 className="font-semibold text-sm line-clamp-2 mb-1">
                       {book.title}
                     </h3>
@@ -380,12 +486,43 @@ const Library = () => {
                       </div>
                     )}
                   </div>
+                  <Button
+                    variant="destructive"
+                    size="icon"
+                    className="absolute top-2 right-2 h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      handleDeleteBook(book.id);
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
                 </CardContent>
               </Card>
             ))}
           </div>
         )}
       </main>
+
+      <AlertDialog open={deleteDialogOpen} onOpenChange={setDeleteDialogOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete Book</AlertDialogTitle>
+            <AlertDialogDescription>
+              Are you sure you want to delete this book? This action cannot be undone. The book file and all associated data will be permanently removed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={confirmDeleteBook}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

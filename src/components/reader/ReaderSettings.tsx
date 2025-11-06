@@ -8,18 +8,22 @@ interface ReaderSettingsProps {
   viewMode: "single" | "double";
   theme: "light" | "dark" | "sepia";
   fontSize: number;
+  readerWidth: number;
   onViewModeChange: (mode: "single" | "double") => void;
   onThemeChange: (theme: "light" | "dark" | "sepia") => void;
   onFontSizeChange: (value: number[]) => void;
+  onReaderWidthChange: (value: number[]) => void;
 }
 
 export const ReaderSettings = ({
   viewMode,
   theme,
   fontSize,
+  readerWidth,
   onViewModeChange,
   onThemeChange,
   onFontSizeChange,
+  onReaderWidthChange,
 }: ReaderSettingsProps) => {
   return (
     <Card className="w-80 absolute right-4 top-20 z-20 shadow-xl">
@@ -74,7 +78,7 @@ export const ReaderSettings = ({
               <RadioGroupItem value="sepia" id="sepia" />
               <Label htmlFor="sepia" className="flex items-center gap-2 cursor-pointer">
                 <BookOpen className="h-4 w-4" />
-                Book (Sepia)
+                Book Mode
               </Label>
             </div>
           </RadioGroup>
@@ -91,6 +95,20 @@ export const ReaderSettings = ({
             max={32}
             step={1}
             onValueChange={onFontSizeChange}
+          />
+        </div>
+
+        <div className="space-y-3">
+          <div className="flex items-center justify-between">
+            <Label>Reader Width</Label>
+            <span className="text-sm text-muted-foreground">{readerWidth}%</span>
+          </div>
+          <Slider
+            value={[readerWidth]}
+            min={40}
+            max={100}
+            step={5}
+            onValueChange={onReaderWidthChange}
           />
         </div>
       </CardContent>

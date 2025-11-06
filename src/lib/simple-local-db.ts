@@ -263,6 +263,20 @@ class LocalStorageDatabase {
             }
           }
         };
+      },
+      delete: () => {
+        return {
+          eq: (field: string, value: any) => {
+            try {
+              const books = this.getBooks();
+              const filtered = books.filter(book => book[field as keyof Book] !== value);
+              this.saveBooks(filtered);
+              return Promise.resolve({ data: null, error: null });
+            } catch (error) {
+              return Promise.resolve({ data: null, error: error as Error });
+            }
+          }
+        };
       }
     };
   }

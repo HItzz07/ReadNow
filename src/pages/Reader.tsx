@@ -37,6 +37,7 @@ const Reader = () => {
   const [viewMode, setViewMode] = useState<ViewMode>("single");
   const [theme, setTheme] = useState<Theme>("light");
   const [fontSize, setFontSize] = useState(18);
+  const [readerWidth, setReaderWidth] = useState(70); // Width in percentage
   const [showSettings, setShowSettings] = useState(false);
   const [showHighlights, setShowHighlights] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
@@ -177,8 +178,27 @@ const Reader = () => {
       rend.themes.override("background", "hsl(220 13% 13%)");
       rend.themes.override("color", "hsl(0 0% 90%)");
     } else if (selectedTheme === "sepia") {
+      // Book Mode: vintage book texture with parchment color
       rend.themes.override("background", "hsl(38 44% 88%)");
       rend.themes.override("color", "hsl(30 25% 20%)");
+      
+      // Add subtle paper texture using CSS
+      rend.themes.override("background-image", `
+        repeating-linear-gradient(
+          0deg,
+          rgba(139, 119, 101, 0.03) 0px,
+          transparent 1px,
+          transparent 2px,
+          rgba(139, 119, 101, 0.03) 3px
+        ),
+        repeating-linear-gradient(
+          90deg,
+          rgba(139, 119, 101, 0.03) 0px,
+          transparent 1px,
+          transparent 2px,
+          rgba(139, 119, 101, 0.03) 3px
+        )
+      `);
     }
   };
 
@@ -200,6 +220,10 @@ const Reader = () => {
     if (rendition) {
       rendition.themes.fontSize(`${newSize}px`);
     }
+  };
+
+  const handleReaderWidthChange = (value: number[]) => {
+    setReaderWidth(value[0]);
   };
 
   const handleThemeChange = (newTheme: Theme) => {
@@ -337,8 +361,11 @@ const Reader = () => {
 
           <div
             ref={viewerRef}
-            className="max-w-4xl w-full h-full rounded-lg shadow-2xl overflow-hidden"
+            className="rounded-lg shadow-2xl overflow-hidden transition-all duration-300"
             style={{
+              width: `${readerWidth}%`,
+              maxWidth: '1200px',
+              height: '100%',
               background:
                 theme === "sepia"
                   ? "hsl(38 44% 88%)"
@@ -363,9 +390,11 @@ const Reader = () => {
             viewMode={viewMode}
             theme={theme}
             fontSize={fontSize}
+            readerWidth={readerWidth}
             onViewModeChange={handleViewModeChange}
             onThemeChange={handleThemeChange}
             onFontSizeChange={handleFontSizeChange}
+            onReaderWidthChange={handleReaderWidthChange}
           />
         )}
 
