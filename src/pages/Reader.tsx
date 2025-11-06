@@ -124,15 +124,10 @@ const Reader = () => {
       console.log("✅ Rendition created");
       setRendition(rend);
       
-      // Generate locations for progress calculation
-      console.log("📊 Generating locations for progress tracking...");
-      await book.locations.generate(1024); // Generate locations with 1024 characters per page
-      console.log("✅ Locations generated:", book.locations.length(), "locations");
-      
-      console.log("📚 Book data:", bookData);
+      console.log(" Book data:", bookData);
       console.log("📍 Saved location (current_page):", bookData?.current_page);
       
-      // Display book at saved location or from beginning
+      // Display book IMMEDIATELY at saved location or from beginning
       if (bookData?.current_page) {
         console.log("✅ Resuming from saved page:", bookData.current_page);
         await rend.display(bookData.current_page);
@@ -141,7 +136,24 @@ const Reader = () => {
         await rend.display();
       }
       
-      console.log("✅ Book content displayed");
+      // Hide loader NOW - book is visible!
+      setLoading(false);
+      console.log("✅ Book displayed! Now generating locations in background...");
+
+      // Generate locations IN BACKGROUND (non-blocking) for progress calculation
+      book.locations.generate(1600).then(() => {
+        console.log("✅ Locations generated:", book.locations.length(), "locations");
+        // Update progress now that locations are ready
+        const currentLocation = rend.currentLocation();
+        if (currentLocation && book.locations?.percentageFromCfi) {
+          const cfi = (currentLocation as any).start?.cfi || (currentLocation as any).start;
+          const percent = book.locations.percentageFromCfi(cfi);
+          const progressPercent = Math.round(percent * 100);
+          console.log("📊 Initial Progress:", progressPercent + "%");
+          setProgress(progressPercent);
+          setCurrentLocation(cfi);
+        }
+      });
 
       // Track page changes and update progress
       rend.on("relocated", (location: any) => {
@@ -149,7 +161,7 @@ const Reader = () => {
         console.log("📄 Page relocated to CFI:", cfi);
         setCurrentLocation(cfi);
         
-        // Calculate progress percentage
+        // Calculate progress percentage (only if locations are ready)
         if (book.locations?.percentageFromCfi) {
           const percent = book.locations.percentageFromCfi(cfi);
           const progressPercent = Math.round(percent * 100);
@@ -588,8 +600,17 @@ const Reader = () => {
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary"></div>
+      <div className="min-h-screen flex items-center justify-center bg-background">
+        <div className="flex flex-col items-center gap-4">
+          <div className="relative">
+            <div className="animate-spin rounded-full h-16 w-16 border-b-4 border-primary"></div>
+            <BookOpen className="h-8 w-8 text-primary absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
+          </div>
+          <div className="text-center">
+            <p className="text-lg font-medium text-foreground">Loading your book...</p>
+            <p className="text-sm text-muted-foreground mt-1">This will only take a moment</p>
+          </div>
+        </div>
       </div>
     );
   }
