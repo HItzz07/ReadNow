@@ -99,6 +99,45 @@ All colors MUST be HSL.
     --sidebar-ring: 217.2 91.2% 59.8%;
   }
 
+  .neutral {
+    --background: 38 20% 92%;
+    --foreground: 30 25% 15%;
+
+    --card: 40 15% 95%;
+    --card-foreground: 30 25% 15%;
+
+    --popover: 40 15% 95%;
+    --popover-foreground: 30 25% 15%;
+
+    --primary: 186 60% 45%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 38 15% 85%;
+    --secondary-foreground: 30 25% 15%;
+
+    --muted: 38 15% 85%;
+    --muted-foreground: 30 15% 40%;
+
+    --accent: 186 60% 45%;
+    --accent-foreground: 0 0% 100%;
+
+    --destructive: 0 75% 55%;
+    --destructive-foreground: 40 15% 98%;
+
+    --border: 38 15% 80%;
+    --input: 38 15% 80%;
+    --ring: 186 60% 45%;
+    
+    --sidebar-background: 38 18% 88%;
+    --sidebar-foreground: 30 25% 20%;
+    --sidebar-primary: 186 60% 45%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 38 12% 82%;
+    --sidebar-accent-foreground: 30 25% 20%;
+    --sidebar-border: 38 15% 75%;
+    --sidebar-ring: 186 60% 45%;
+  }
+
   .theme-sepia {
     --reader-bg: 38 44% 88%;
     --reader-text: 30 25% 20%;

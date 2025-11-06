@@ -593,11 +593,10 @@ const Reader = () => {
         <div className="flex-1 flex items-center justify-center p-4">
           <Button
             variant="ghost"
-            size="icon"
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-10"
+            className="absolute left-4 top-1/2 -translate-y-1/2 z-10 h-20 w-14 hover:bg-primary/10"
             onClick={prevPage}
           >
-            <ChevronLeft className="h-6 w-6" />
+            <ChevronLeft className="h-8 w-8" />
           </Button>
 
           <div
@@ -618,11 +617,10 @@ const Reader = () => {
 
           <Button
             variant="ghost"
-            size="icon"
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-10"
+            className="absolute right-4 top-1/2 -translate-y-1/2 z-10 h-20 w-14 hover:bg-primary/10"
             onClick={nextPage}
           >
-            <ChevronRight className="h-6 w-6" />
+            <ChevronRight className="h-8 w-8" />
           </Button>
         </div>
 

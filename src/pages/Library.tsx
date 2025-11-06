@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { useNavigate } from "react-router-dom";
 import { dbClient, isLocalDB } from "@/lib/db-config";
+import { useTheme } from "@/lib/theme-provider";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { BookOpen, Upload, LogOut, FileText, Highlighter, Trash2 } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { BookOpen, Upload, LogOut, FileText, Highlighter, Trash2, Sun, Moon, Eye, Search } from "lucide-react";
 import { toast } from "sonner";
 import ePub from "epubjs";
 import {
@@ -17,6 +19,12 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 
 interface Book {
   id: string;
@@ -32,6 +40,7 @@ interface Book {
 
 const Library = () => {
   const { user, signOut } = useAuth();
+  const { theme, setTheme } = useTheme();
   const navigate = useNavigate();
   const [books, setBooks] = useState<Book[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,6 +48,7 @@ const Library = () => {
   const [coverUrls, setCoverUrls] = useState<Record<string, string>>({});
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [bookToDelete, setBookToDelete] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
 
   useEffect(() => {
     if (user) {
@@ -355,6 +365,14 @@ const Library = () => {
     navigate(`/reader/${bookId}`);
   };
 
+  // Filter books based on search query
+  const filteredBooks = books.filter((book) => {
+    const query = searchQuery.toLowerCase();
+    const titleMatch = book.title.toLowerCase().includes(query);
+    const authorMatch = book.author?.toLowerCase().includes(query);
+    return titleMatch || authorMatch;
+  });
+
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -366,12 +384,35 @@ const Library = () => {
   return (
     <div className="min-h-screen bg-gradient-to-br from-background via-background to-primary/5">
       <header className="border-b bg-card/50 backdrop-blur-sm sticky top-0 z-10">
-        <div className="container mx-auto px-4 py-4 flex items-center justify-between">
+        <div className="container mx-auto px-4 py-4 flex items-center justify-between flex-wrap gap-4">
           <div className="flex items-center gap-2">
             <BookOpen className="h-6 w-6 text-primary" />
             <h1 className="text-2xl font-bold">My Library</h1>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button variant="outline" size="sm">
+                  {theme === "light" && <Sun className="h-4 w-4" />}
+                  {theme === "dark" && <Moon className="h-4 w-4" />}
+                  {theme === "neutral" && <Eye className="h-4 w-4" />}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end">
+                <DropdownMenuItem onClick={() => setTheme("light")}>
+                  <Sun className="h-4 w-4 mr-2" />
+                  Light
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setTheme("dark")}>
+                  <Moon className="h-4 w-4 mr-2" />
+                  Dark
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => setTheme("neutral")}>
+                  <Eye className="h-4 w-4 mr-2" />
+                  Easy on Eyes
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Button
               variant="outline"
               size="sm"
@@ -397,45 +438,67 @@ const Library = () => {
       </header>
 
       <main className="container mx-auto px-4 py-8">
-        <div className="mb-8">
-          {user ? (
-            <>
-              <label htmlFor="file-upload">
-                <Button disabled={uploading} className="cursor-pointer" asChild>
-                  <span>
-                    <Upload className="h-4 w-4 mr-2" />
-                    {uploading ? "Processing EPUB..." : "Upload EPUB"}
-                  </span>
+        <div className="mb-8 flex flex-col sm:flex-row gap-4 items-start sm:items-center justify-between">
+          <div>
+            {user ? (
+              <>
+                <label htmlFor="file-upload">
+                  <Button disabled={uploading} className="cursor-pointer" asChild>
+                    <span>
+                      <Upload className="h-4 w-4 mr-2" />
+                      {uploading ? "Processing EPUB..." : "Upload EPUB"}
+                    </span>
+                  </Button>
+                </label>
+                <input
+                  id="file-upload"
+                  type="file"
+                  accept=".epub"
+                  onChange={handleFileUpload}
+                  className="hidden"
+                  multiple={false}
+                />
+              </>
+            ) : (
+              <div className="text-center p-6 bg-card rounded-lg border">
+                <h3 className="font-semibold mb-2">Sign In Required</h3>
+                <p className="text-muted-foreground mb-4">
+                  Please sign in to upload and read EPUB books
+                </p>
+                <Button onClick={() => navigate("/auth")}>
+                  Sign In
                 </Button>
-              </label>
-              <input
-                id="file-upload"
-                type="file"
-                accept=".epub"
-                onChange={handleFileUpload}
-                className="hidden"
-                multiple={false}
+              </div>
+            )}
+          </div>
+          {books.length > 0 && (
+            <div className="relative w-full sm:w-64">
+              <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+              <Input
+                type="text"
+                placeholder="Search books..."
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                className="pl-10"
               />
-              {uploading && (
-                <div className="mt-2 text-sm text-muted-foreground">
-                  Please wait while we process your EPUB file...
-                </div>
-              )}
-            </>
-          ) : (
-            <div className="text-center p-6 bg-card rounded-lg border">
-              <h3 className="font-semibold mb-2">Sign In Required</h3>
-              <p className="text-muted-foreground mb-4">
-                Please sign in to upload and read EPUB books
-              </p>
-              <Button onClick={() => navigate("/auth")}>
-                Sign In
-              </Button>
             </div>
           )}
         </div>
+        {uploading && (
+          <div className="mb-4 text-sm text-muted-foreground">
+            Please wait while we process your EPUB file...
+          </div>
+        )}
 
-        {books.length === 0 ? (
+        {filteredBooks.length === 0 && books.length > 0 ? (
+          <div className="text-center py-20">
+            <Search className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
+            <h2 className="text-2xl font-semibold mb-2">No books found</h2>
+            <p className="text-muted-foreground mb-6">
+              Try searching with different keywords
+            </p>
+          </div>
+        ) : books.length === 0 ? (
           <div className="text-center py-20">
             <BookOpen className="h-16 w-16 text-muted-foreground mx-auto mb-4" />
             <h2 className="text-2xl font-semibold mb-2">No books yet</h2>
@@ -444,8 +507,8 @@ const Library = () => {
             </p>
           </div>
         ) : (
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
-            {books.map((book) => (
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-6">
+            {filteredBooks.map((book) => (
               <Card
                 key={book.id}
                 className="cursor-pointer hover:shadow-lg transition-all hover:scale-105 group relative"
