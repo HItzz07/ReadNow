@@ -12,6 +12,8 @@ import {
   Highlighter,
   StickyNote,
   BookOpen,
+  Lightbulb,
+  BookMarked,
 } from "lucide-react";
 import { toast } from "sonner";
 import ePub, { Book as EpubBook, Rendition } from "epubjs";
@@ -41,6 +43,22 @@ const Reader = () => {
   const [showSettings, setShowSettings] = useState(false);
   const [showHighlights, setShowHighlights] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
+  const [ambientLight, setAmbientLight] = useState(true); // Toggle for page background
+  
+  // Selection popup state
+  const [selectionPopup, setSelectionPopup] = useState<{
+    show: boolean;
+    x: number;
+    y: number;
+    text: string;
+    cfiRange: string;
+  }>({
+    show: false,
+    x: 0,
+    y: 0,
+    text: "",
+    cfiRange: "",
+  });
 
   useEffect(() => {
     if (!bookId) {
@@ -88,6 +106,32 @@ const Reader = () => {
         if (book.locations?.percentageFromCfi) {
           const percent = book.locations.percentageFromCfi(cfi);
           setProgress(Math.round(percent * 100));
+        }
+      });
+
+      // Handle text selection
+      rend.on("selected", (cfiRange: string, contents: any) => {
+        const selection = contents.window.getSelection();
+        if (!selection || selection.rangeCount === 0) return;
+        
+        const selectedText = selection.toString().trim();
+        if (!selectedText) return;
+
+        const range = selection.getRangeAt(0);
+        const rect = range.getBoundingClientRect();
+        
+        // Get the iframe position to calculate absolute coordinates
+        const iframe = viewerRef.current?.querySelector('iframe');
+        const iframeRect = iframe?.getBoundingClientRect();
+        
+        if (iframeRect) {
+          setSelectionPopup({
+            show: true,
+            x: iframeRect.left + rect.left + rect.width / 2,
+            y: iframeRect.top + rect.top - 10,
+            text: selectedText,
+            cfiRange: cfiRange,
+          });
         }
       });
 
@@ -226,6 +270,73 @@ const Reader = () => {
     setReaderWidth(value[0]);
   };
 
+  const handleAmbientLightChange = (enabled: boolean) => {
+    setAmbientLight(enabled);
+  };
+
+  const handleHighlight = (color: string = "#ffeb3b") => {
+    if (!selectionPopup.cfiRange || !rendition) return;
+
+    try {
+      // Add highlight to the rendition
+      rendition.annotations.add(
+        "highlight",
+        selectionPopup.cfiRange,
+        {},
+        undefined,
+        "hl",
+        { fill: color, "fill-opacity": "0.3", "mix-blend-mode": "multiply" }
+      );
+
+      // Save highlight to localStorage
+      const highlights = JSON.parse(localStorage.getItem(`highlights_${bookId}`) || "[]");
+      highlights.push({
+        id: Date.now().toString(),
+        cfiRange: selectionPopup.cfiRange,
+        text: selectionPopup.text,
+        color: color,
+        createdAt: new Date().toISOString(),
+      });
+      localStorage.setItem(`highlights_${bookId}`, JSON.stringify(highlights));
+
+      toast.success("Highlight added");
+      setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+    } catch (error) {
+      console.error("Error adding highlight:", error);
+      toast.error("Failed to add highlight");
+    }
+  };
+
+  const handleAddNote = () => {
+    // This will be implemented with a dialog
+    toast.info("Note feature coming soon");
+    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+  };
+
+  const handleDictionary = async () => {
+    const word = selectionPopup.text.toLowerCase().trim();
+    
+    try {
+      const response = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${word}`);
+      if (response.ok) {
+        const data = await response.json();
+        const definition = data[0]?.meanings[0]?.definitions[0]?.definition || "No definition found";
+        toast.info(`${word}: ${definition}`, { duration: 5000 });
+      } else {
+        toast.error("Definition not found");
+      }
+    } catch (error) {
+      console.error("Dictionary error:", error);
+      toast.error("Failed to fetch definition");
+    }
+    
+    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+  };
+
+  const closeSelectionPopup = () => {
+    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+  };
+
   const handleThemeChange = (newTheme: Theme) => {
     setTheme(newTheme);
     if (rendition) {
@@ -293,7 +404,12 @@ const Reader = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-background">
+    <div 
+      className="min-h-screen flex flex-col transition-colors duration-300"
+      style={{
+        backgroundColor: ambientLight ? 'hsl(var(--background))' : 'hsl(220 13% 13%)'
+      }}
+    >
       <header className="border-b bg-card/50 backdrop-blur-sm px-4 py-3 flex items-center justify-between">
         <div className="flex items-center gap-4">
           <Button
@@ -391,10 +507,12 @@ const Reader = () => {
             theme={theme}
             fontSize={fontSize}
             readerWidth={readerWidth}
+            ambientLight={ambientLight}
             onViewModeChange={handleViewModeChange}
             onThemeChange={handleThemeChange}
             onFontSizeChange={handleFontSizeChange}
             onReaderWidthChange={handleReaderWidthChange}
+            onAmbientLightChange={handleAmbientLightChange}
           />
         )}
 
@@ -406,6 +524,60 @@ const Reader = () => {
           <NotesList bookId={bookId} />
         )}
       </div>
+
+      {/* Text Selection Popup */}
+      {selectionPopup.show && (
+        <>
+          {/* Backdrop to close popup */}
+          <div
+            className="fixed inset-0 z-30"
+            onClick={closeSelectionPopup}
+          />
+          
+          {/* Popup Menu */}
+          <div
+            className="fixed z-40 bg-popover text-popover-foreground rounded-lg shadow-lg border p-1 flex gap-1"
+            style={{
+              left: `${selectionPopup.x}px`,
+              top: `${selectionPopup.y}px`,
+              transform: 'translate(-50%, -100%)',
+            }}
+          >
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-2"
+              onClick={() => handleHighlight("#ffeb3b")}
+            >
+              <Highlighter className="h-4 w-4 text-yellow-500" />
+              Highlight
+            </Button>
+            
+            <Button
+              variant="ghost"
+              size="sm"
+              className="gap-2"
+              onClick={handleAddNote}
+            >
+              <StickyNote className="h-4 w-4 text-blue-500" />
+              Note
+            </Button>
+            
+            {/* Show dictionary only for single words */}
+            {selectionPopup.text.trim().split(/\s+/).length === 1 && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="gap-2"
+                onClick={handleDictionary}
+              >
+                <BookMarked className="h-4 w-4 text-purple-500" />
+                Dictionary
+              </Button>
+            )}
+          </div>
+        </>
+      )}
 
       <footer className="border-t bg-card/50 backdrop-blur-sm px-4 py-3">
         <div className="flex items-center gap-4">
