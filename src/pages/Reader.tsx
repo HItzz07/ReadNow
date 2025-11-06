@@ -4,6 +4,8 @@ import { useAuth } from "@/lib/auth";
 import { dbClient } from "@/lib/db-config";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
+import { Textarea } from "@/components/ui/textarea";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -52,11 +54,21 @@ const Reader = () => {
     y: number;
     text: string;
     cfiRange: string;
+    showColorPicker: boolean;
   }>({
     show: false,
     x: 0,
     y: 0,
     text: "",
+    cfiRange: "",
+    showColorPicker: false,
+  });
+
+  // Note dialog state
+  const [noteDialog, setNoteDialog] = useState({
+    open: false,
+    text: "",
+    note: "",
     cfiRange: "",
   });
 
@@ -131,6 +143,7 @@ const Reader = () => {
             y: iframeRect.top + rect.top - 10,
             text: selectedText,
             cfiRange: cfiRange,
+            showColorPicker: false,
           });
         }
       });
@@ -138,8 +151,37 @@ const Reader = () => {
       applyTheme(rend, theme);
       rend.themes.fontSize(`${fontSize}px`);
       console.log("Theme and font size applied");
+      
+      // Load and display saved highlights
+      loadHighlights(rend);
     } catch (error) {
       console.error("Error rendering book:", error);
+    }
+  };
+
+  const loadHighlights = (rend: Rendition) => {
+    try {
+      const highlights = JSON.parse(localStorage.getItem(`highlights_${bookId}`) || "[]");
+      console.log("Loading highlights:", highlights);
+      
+      highlights.forEach((highlight: any) => {
+        rend.annotations.add(
+          "highlight",
+          highlight.cfiRange,
+          {},
+          undefined,
+          "hl",
+          { 
+            fill: highlight.color || "#ffeb3b", 
+            "fill-opacity": "0.3", 
+            "mix-blend-mode": "multiply" 
+          }
+        );
+      });
+      
+      console.log(`Loaded ${highlights.length} highlights`);
+    } catch (error) {
+      console.error("Error loading highlights:", error);
     }
   };
 
@@ -218,31 +260,42 @@ const Reader = () => {
     if (selectedTheme === "light") {
       rend.themes.override("background", "hsl(0 0% 100%)");
       rend.themes.override("color", "hsl(0 0% 13%)");
+      rend.themes.override("padding", "40px");
     } else if (selectedTheme === "dark") {
       rend.themes.override("background", "hsl(220 13% 13%)");
       rend.themes.override("color", "hsl(0 0% 90%)");
+      rend.themes.override("padding", "40px");
     } else if (selectedTheme === "sepia") {
       // Book Mode: vintage book texture with parchment color
-      rend.themes.override("background", "hsl(38 44% 88%)");
+      const bookBg = "#f4f1e8";
+      rend.themes.override("background", bookBg);
       rend.themes.override("color", "hsl(30 25% 20%)");
+      rend.themes.override("padding", "40px");
       
-      // Add subtle paper texture using CSS
+      // Add realistic vintage book texture using multiple layers
       rend.themes.override("background-image", `
+        radial-gradient(ellipse at top left, rgba(139, 119, 101, 0.05) 0%, transparent 50%),
+        radial-gradient(ellipse at top right, rgba(139, 119, 101, 0.05) 0%, transparent 50%),
+        radial-gradient(ellipse at bottom left, rgba(101, 84, 64, 0.03) 0%, transparent 50%),
+        linear-gradient(180deg, rgba(139, 119, 101, 0.02) 0%, transparent 40%, rgba(101, 84, 64, 0.02) 100%),
         repeating-linear-gradient(
           0deg,
-          rgba(139, 119, 101, 0.03) 0px,
-          transparent 1px,
+          transparent 0px,
+          rgba(139, 119, 101, 0.015) 1px,
           transparent 2px,
-          rgba(139, 119, 101, 0.03) 3px
+          transparent 4px
         ),
         repeating-linear-gradient(
           90deg,
-          rgba(139, 119, 101, 0.03) 0px,
-          transparent 1px,
+          transparent 0px,
+          rgba(139, 119, 101, 0.01) 1px,
           transparent 2px,
-          rgba(139, 119, 101, 0.03) 3px
+          transparent 3px
         )
       `);
+      
+      // Add subtle paper grain noise
+      rend.themes.override("box-shadow", "inset 0 0 100px rgba(139, 119, 101, 0.05)");
     }
   };
 
@@ -300,7 +353,7 @@ const Reader = () => {
       localStorage.setItem(`highlights_${bookId}`, JSON.stringify(highlights));
 
       toast.success("Highlight added");
-      setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+      setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "", showColorPicker: false });
     } catch (error) {
       console.error("Error adding highlight:", error);
       toast.error("Failed to add highlight");
@@ -308,9 +361,38 @@ const Reader = () => {
   };
 
   const handleAddNote = () => {
-    // This will be implemented with a dialog
-    toast.info("Note feature coming soon");
-    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+    setNoteDialog({
+      open: true,
+      text: selectionPopup.text,
+      note: "",
+      cfiRange: selectionPopup.cfiRange,
+    });
+    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "", showColorPicker: false });
+  };
+
+  const handleSaveNote = () => {
+    if (!noteDialog.note.trim()) {
+      toast.error("Please enter a note");
+      return;
+    }
+
+    try {
+      const notes = JSON.parse(localStorage.getItem(`notes_${bookId}`) || "[]");
+      notes.push({
+        id: Date.now().toString(),
+        cfiRange: noteDialog.cfiRange,
+        text: noteDialog.text,
+        note: noteDialog.note,
+        createdAt: new Date().toISOString(),
+      });
+      localStorage.setItem(`notes_${bookId}`, JSON.stringify(notes));
+
+      toast.success("Note saved");
+      setNoteDialog({ open: false, text: "", note: "", cfiRange: "" });
+    } catch (error) {
+      console.error("Error saving note:", error);
+      toast.error("Failed to save note");
+    }
   };
 
   const handleDictionary = async () => {
@@ -330,11 +412,11 @@ const Reader = () => {
       toast.error("Failed to fetch definition");
     }
     
-    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "", showColorPicker: false });
   };
 
   const closeSelectionPopup = () => {
-    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "" });
+    setSelectionPopup({ show: false, x: 0, y: 0, text: "", cfiRange: "", showColorPicker: false });
   };
 
   const handleThemeChange = (newTheme: Theme) => {
@@ -536,48 +618,126 @@ const Reader = () => {
           
           {/* Popup Menu */}
           <div
-            className="fixed z-40 bg-popover text-popover-foreground rounded-lg shadow-lg border p-1 flex gap-1"
+            className="fixed z-40 bg-popover text-popover-foreground rounded-lg shadow-lg border flex flex-col"
             style={{
               left: `${selectionPopup.x}px`,
               top: `${selectionPopup.y}px`,
               transform: 'translate(-50%, -100%)',
             }}
           >
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2"
-              onClick={() => handleHighlight("#ffeb3b")}
-            >
-              <Highlighter className="h-4 w-4 text-yellow-500" />
-              Highlight
-            </Button>
-            
-            <Button
-              variant="ghost"
-              size="sm"
-              className="gap-2"
-              onClick={handleAddNote}
-            >
-              <StickyNote className="h-4 w-4 text-blue-500" />
-              Note
-            </Button>
-            
-            {/* Show dictionary only for single words */}
-            {selectionPopup.text.trim().split(/\s+/).length === 1 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                className="gap-2"
-                onClick={handleDictionary}
-              >
-                <BookMarked className="h-4 w-4 text-purple-500" />
-                Dictionary
-              </Button>
+            {!selectionPopup.showColorPicker ? (
+              <div className="p-1 flex gap-1">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="gap-2"
+                  onClick={() => setSelectionPopup(prev => ({ ...prev, showColorPicker: true }))}
+                >
+                  <Highlighter className="h-4 w-4 text-yellow-500" />
+                  Highlight
+                </Button>
+                
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="gap-2"
+                  onClick={handleAddNote}
+                >
+                  <StickyNote className="h-4 w-4 text-blue-500" />
+                  Note
+                </Button>
+                
+                {/* Show dictionary only for single words */}
+                {selectionPopup.text.trim().split(/\s+/).length === 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="gap-2"
+                    onClick={handleDictionary}
+                  >
+                    <BookMarked className="h-4 w-4 text-purple-500" />
+                    Dictionary
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <div className="p-2">
+                <div className="text-xs text-muted-foreground mb-2">Choose color:</div>
+                <div className="flex gap-2">
+                  <button
+                    className="w-8 h-8 rounded-full border-2 border-gray-300"
+                    style={{ backgroundColor: "#ffeb3b" }}
+                    onClick={() => handleHighlight("#ffeb3b")}
+                    title="Yellow"
+                  />
+                  <button
+                    className="w-8 h-8 rounded-full border-2 border-gray-300"
+                    style={{ backgroundColor: "#4caf50" }}
+                    onClick={() => handleHighlight("#4caf50")}
+                    title="Green"
+                  />
+                  <button
+                    className="w-8 h-8 rounded-full border-2 border-gray-300"
+                    style={{ backgroundColor: "#2196f3" }}
+                    onClick={() => handleHighlight("#2196f3")}
+                    title="Blue"
+                  />
+                  <button
+                    className="w-8 h-8 rounded-full border-2 border-gray-300"
+                    style={{ backgroundColor: "#ff9800" }}
+                    onClick={() => handleHighlight("#ff9800")}
+                    title="Orange"
+                  />
+                  <button
+                    className="w-8 h-8 rounded-full border-2 border-gray-300"
+                    style={{ backgroundColor: "#e91e63" }}
+                    onClick={() => handleHighlight("#e91e63")}
+                    title="Pink"
+                  />
+                </div>
+              </div>
             )}
           </div>
         </>
       )}
+
+      {/* Note Dialog */}
+      <Dialog open={noteDialog.open} onOpenChange={(open) => setNoteDialog(prev => ({ ...prev, open }))}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Note</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <label className="text-sm font-medium text-muted-foreground">Selected Text:</label>
+              <p className="text-sm mt-1 p-3 bg-secondary rounded-md italic">
+                "{noteDialog.text}"
+              </p>
+            </div>
+            <div>
+              <label className="text-sm font-medium">Your Note:</label>
+              <Textarea
+                value={noteDialog.note}
+                onChange={(e) => setNoteDialog(prev => ({ ...prev, note: e.target.value }))}
+                placeholder="Write your note here..."
+                className="mt-1 min-h-[120px]"
+                autoFocus
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setNoteDialog({ open: false, text: "", note: "", cfiRange: "" })}
+            >
+              Cancel
+            </Button>
+            <Button onClick={handleSaveNote}>
+              Save Note
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <footer className="border-t bg-card/50 backdrop-blur-sm px-4 py-3">
         <div className="flex items-center gap-4">

@@ -41,8 +41,10 @@ const Library = () => {
   const [bookToDelete, setBookToDelete] = useState<string | null>(null);
 
   useEffect(() => {
-    fetchBooks();
-  }, []);
+    if (user) {
+      fetchBooks();
+    }
+  }, [user]);
 
   // Load cover images from IndexedDB when books change
   useEffect(() => {
