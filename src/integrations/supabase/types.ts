@@ -19,7 +19,7 @@ export type Database = {
           author: string | null
           cover_url: string | null
           created_at: string | null
-          current_page: number | null
+          current_page: string | null
           file_path: string
           id: string
           last_opened: string | null
@@ -33,7 +33,7 @@ export type Database = {
           author?: string | null
           cover_url?: string | null
           created_at?: string | null
-          current_page?: number | null
+          current_page?: string | null
           file_path: string
           id?: string
           last_opened?: string | null
@@ -47,7 +47,7 @@ export type Database = {
           author?: string | null
           cover_url?: string | null
           created_at?: string | null
-          current_page?: number | null
+          current_page?: string | null
           file_path?: string
           id?: string
           last_opened?: string | null

@@ -8,6 +8,7 @@ interface Book {
   cover_url?: string;
   file_path: string;
   progress?: number;
+  current_page?: string; // CFI (Canonical Fragment Identifier) for exact reading position
   last_opened?: string;
   created_at?: string;
 }

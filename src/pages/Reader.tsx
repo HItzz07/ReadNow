@@ -105,42 +105,56 @@ const Reader = () => {
 
   // Separate effect to render the book once both book and viewerRef are ready
   useEffect(() => {
-    if (book && viewerRef.current && !rendition) {
+    if (book && viewerRef.current && !rendition && bookData) {
       renderBook();
     }
-  }, [book, viewMode]);
+  }, [book, viewMode, bookData]);
 
   const renderBook = async () => {
     if (!book || !viewerRef.current) return;
 
     try {
-      console.log("Creating rendition with viewMode:", viewMode);
+      console.log("🔧 Creating rendition with viewMode:", viewMode);
       const rend = book.renderTo(viewerRef.current, {
         width: "100%",
         height: "100%",
         spread: viewMode === "double" ? "always" : "none",
       });
 
-      console.log("Rendition created:", rend);
+      console.log("✅ Rendition created");
       setRendition(rend);
       
-      if ((bookData as any)?.current_page) {
-        console.log("Displaying saved page:", (bookData as any).current_page);
-        await rend.display((bookData as any).current_page);
+      // Generate locations for progress calculation
+      console.log("📊 Generating locations for progress tracking...");
+      await book.locations.generate(1024); // Generate locations with 1024 characters per page
+      console.log("✅ Locations generated:", book.locations.length(), "locations");
+      
+      console.log("📚 Book data:", bookData);
+      console.log("📍 Saved location (current_page):", bookData?.current_page);
+      
+      // Display book at saved location or from beginning
+      if (bookData?.current_page) {
+        console.log("✅ Resuming from saved page:", bookData.current_page);
+        await rend.display(bookData.current_page);
       } else {
-        console.log("Displaying from beginning");
+        console.log("📖 Starting from beginning (no saved location)");
         await rend.display();
       }
       
-      console.log("Book content displayed");
+      console.log("✅ Book content displayed");
 
+      // Track page changes and update progress
       rend.on("relocated", (location: any) => {
         const cfi = location?.start?.cfi || location.start;
-        console.log("Page relocated to:", cfi);
+        console.log("📄 Page relocated to CFI:", cfi);
         setCurrentLocation(cfi);
+        
+        // Calculate progress percentage
         if (book.locations?.percentageFromCfi) {
           const percent = book.locations.percentageFromCfi(cfi);
-          setProgress(Math.round(percent * 100));
+          const progressPercent = Math.round(percent * 100);
+          console.log("📊 Progress:", progressPercent + "%");
+          setProgress(progressPercent);
         }
       });
 
@@ -333,6 +347,58 @@ const Reader = () => {
       rendition.prev();
     }
   };
+
+  // Navigate to a specific progress percentage
+  const navigateToProgress = (progressPercent: number) => {
+    if (!rendition || !book.locations) return;
+    
+    try {
+      const percentage = progressPercent / 100;
+      const cfi = book.locations.cfiFromPercentage(percentage);
+      console.log("🎯 Navigating to", progressPercent + "%", "CFI:", cfi);
+      rendition.display(cfi);
+    } catch (error) {
+      console.error("Error navigating to progress:", error);
+    }
+  };
+
+  // Save reading progress to database
+  const saveReadingProgress = async (cfi: string, progressPercent: number) => {
+    if (!bookId || !cfi) return;
+
+    try {
+      console.log("💾 Saving reading progress:", { 
+        bookId, 
+        cfi, 
+        progress: progressPercent 
+      });
+      
+      await dbClient
+        .from("books")
+        .update({
+          current_page: cfi,
+          progress: progressPercent,
+          last_opened: new Date().toISOString(),
+        })
+        .eq("id", bookId);
+      
+      console.log("✅ Reading progress saved successfully!");
+    } catch (error) {
+      console.error("❌ Error saving reading progress:", error);
+    }
+  };
+
+  // Auto-save reading progress when location changes
+  useEffect(() => {
+    if (currentLocation && progress >= 0) {
+      // Debounce the save operation
+      const timeoutId = setTimeout(() => {
+        saveReadingProgress(currentLocation, progress);
+      }, 2000); // Save 2 seconds after user stops navigating
+
+      return () => clearTimeout(timeoutId);
+    }
+  }, [currentLocation, progress]);
 
   const saveUserSettings = (settings: {
     viewMode: ViewMode;
@@ -593,10 +659,10 @@ const Reader = () => {
         <div className="flex-1 flex items-center justify-center p-4">
           <Button
             variant="ghost"
-            className="absolute left-4 top-1/2 -translate-y-1/2 z-10 h-20 w-14 hover:bg-primary/10"
+            className="absolute left-4 top-1/2 -translate-y-1/2 z-10 h-32 w-16 hover:bg-primary/10 rounded-xl"
             onClick={prevPage}
           >
-            <ChevronLeft className="h-8 w-8" />
+            <ChevronLeft className="h-10 w-10" />
           </Button>
 
           <div
@@ -617,10 +683,10 @@ const Reader = () => {
 
           <Button
             variant="ghost"
-            className="absolute right-4 top-1/2 -translate-y-1/2 z-10 h-20 w-14 hover:bg-primary/10"
+            className="absolute right-4 top-1/2 -translate-y-1/2 z-10 h-32 w-16 hover:bg-primary/10 rounded-xl"
             onClick={nextPage}
           >
-            <ChevronRight className="h-8 w-8" />
+            <ChevronRight className="h-10 w-10" />
           </Button>
         </div>
 
@@ -790,7 +856,7 @@ const Reader = () => {
             max={100}
             step={1}
             className="flex-1"
-            disabled
+            onValueChange={(value) => navigateToProgress(value[0])}
           />
         </div>
       </footer>
