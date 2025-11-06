@@ -38,14 +38,37 @@ const Reader = () => {
   const [currentLocation, setCurrentLocation] = useState<string>("");
   const [progress, setProgress] = useState(0);
   
-  const [viewMode, setViewMode] = useState<ViewMode>("single");
-  const [theme, setTheme] = useState<Theme>("light");
-  const [fontSize, setFontSize] = useState(18);
-  const [readerWidth, setReaderWidth] = useState(70); // Width in percentage
+  // Load user settings from localStorage
+  const loadUserSettings = () => {
+    try {
+      const savedSettings = localStorage.getItem('user_reader_settings');
+      if (savedSettings) {
+        const settings = JSON.parse(savedSettings);
+        return settings;
+      }
+    } catch (error) {
+      console.error("Error loading user settings:", error);
+    }
+    return {
+      viewMode: "single" as ViewMode,
+      theme: "light" as Theme,
+      fontSize: 18,
+      readerWidth: 70,
+      ambientLight: true,
+    };
+  };
+
+  const userSettings = loadUserSettings();
+  
+  const [viewMode, setViewMode] = useState<ViewMode>(userSettings.viewMode);
+  const [theme, setTheme] = useState<Theme>(userSettings.theme);
+  const [fontSize, setFontSize] = useState(userSettings.fontSize);
+  const [readerWidth, setReaderWidth] = useState(userSettings.readerWidth);
+  const [ambientLight, setAmbientLight] = useState(userSettings.ambientLight);
+  
   const [showSettings, setShowSettings] = useState(false);
   const [showHighlights, setShowHighlights] = useState(false);
   const [showNotes, setShowNotes] = useState(false);
-  const [ambientLight, setAmbientLight] = useState(true); // Toggle for page background
   
   // Selection popup state
   const [selectionPopup, setSelectionPopup] = useState<{
@@ -311,20 +334,38 @@ const Reader = () => {
     }
   };
 
+  const saveUserSettings = (settings: {
+    viewMode: ViewMode;
+    theme: Theme;
+    fontSize: number;
+    readerWidth: number;
+    ambientLight: boolean;
+  }) => {
+    try {
+      localStorage.setItem('user_reader_settings', JSON.stringify(settings));
+    } catch (error) {
+      console.error("Error saving user settings:", error);
+    }
+  };
+
   const handleFontSizeChange = (value: number[]) => {
     const newSize = value[0];
     setFontSize(newSize);
+    saveUserSettings({ viewMode, theme, fontSize: newSize, readerWidth, ambientLight });
     if (rendition) {
       rendition.themes.fontSize(`${newSize}px`);
     }
   };
 
   const handleReaderWidthChange = (value: number[]) => {
-    setReaderWidth(value[0]);
+    const newWidth = value[0];
+    setReaderWidth(newWidth);
+    saveUserSettings({ viewMode, theme, fontSize, readerWidth: newWidth, ambientLight });
   };
 
   const handleAmbientLightChange = (enabled: boolean) => {
     setAmbientLight(enabled);
+    saveUserSettings({ viewMode, theme, fontSize, readerWidth, ambientLight: enabled });
   };
 
   const handleHighlight = (color: string = "#ffeb3b") => {
@@ -421,6 +462,7 @@ const Reader = () => {
 
   const handleThemeChange = (newTheme: Theme) => {
     setTheme(newTheme);
+    saveUserSettings({ viewMode, theme: newTheme, fontSize, readerWidth, ambientLight });
     if (rendition) {
       applyTheme(rendition, newTheme);
     }
@@ -428,6 +470,7 @@ const Reader = () => {
 
   const handleViewModeChange = (mode: ViewMode) => {
     setViewMode(mode);
+    saveUserSettings({ viewMode: mode, theme, fontSize, readerWidth, ambientLight });
     if (book && viewerRef.current && rendition) {
       const location = rendition.currentLocation();
       const currentCfi = (location as any)?.start?.cfi || (location as any)?.start || "";

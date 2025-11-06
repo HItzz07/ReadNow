@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
@@ -9,8 +8,8 @@ interface Highlight {
   id: string;
   text: string;
   color: string;
-  chapter_title: string | null;
-  created_at: string;
+  cfiRange: string;
+  createdAt: string;
 }
 
 export const HighlightsList = ({ bookId }: { bookId: string }) => {
@@ -20,29 +19,25 @@ export const HighlightsList = ({ bookId }: { bookId: string }) => {
     fetchHighlights();
   }, [bookId]);
 
-  const fetchHighlights = async () => {
+  const fetchHighlights = () => {
     try {
-      const { data, error } = await supabase
-        .from("highlights")
-        .select("*")
-        .eq("book_id", bookId)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setHighlights(data || []);
+      const stored = localStorage.getItem(`highlights_${bookId}`);
+      const data = stored ? JSON.parse(stored) : [];
+      setHighlights(data);
+      console.log("Loaded highlights:", data);
     } catch (error) {
       console.error("Error fetching highlights:", error);
+      setHighlights([]);
     }
   };
 
-  const deleteHighlight = async (id: string) => {
+  const deleteHighlight = (id: string) => {
     try {
-      const { error } = await supabase
-        .from("highlights")
-        .delete()
-        .eq("id", id);
-
-      if (error) throw error;
+      const stored = localStorage.getItem(`highlights_${bookId}`);
+      const data = stored ? JSON.parse(stored) : [];
+      const filtered = data.filter((h: Highlight) => h.id !== id);
+      localStorage.setItem(`highlights_${bookId}`, JSON.stringify(filtered));
+      
       toast.success("Highlight deleted");
       fetchHighlights();
     } catch (error) {
@@ -69,15 +64,10 @@ export const HighlightsList = ({ bookId }: { bookId: string }) => {
                 className="p-3 rounded-lg border group hover:shadow-md transition-shadow"
                 style={{ backgroundColor: `${highlight.color}20` }}
               >
-                {highlight.chapter_title && (
-                  <p className="text-xs font-medium text-muted-foreground mb-1">
-                    {highlight.chapter_title}
-                  </p>
-                )}
                 <p className="text-sm mb-2">{highlight.text}</p>
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">
-                    {new Date(highlight.created_at).toLocaleDateString()}
+                    {new Date(highlight.createdAt).toLocaleDateString()}
                   </span>
                   <Button
                     variant="ghost"

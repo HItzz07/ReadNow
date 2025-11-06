@@ -1,5 +1,4 @@
 import { useEffect, useState } from "react";
-import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Trash2 } from "lucide-react";
@@ -7,9 +6,10 @@ import { toast } from "sonner";
 
 interface Note {
   id: string;
-  content: string;
-  chapter_title: string | null;
-  created_at: string;
+  text: string;
+  note: string;
+  cfiRange: string;
+  createdAt: string;
 }
 
 export const NotesList = ({ bookId }: { bookId: string }) => {
@@ -19,29 +19,25 @@ export const NotesList = ({ bookId }: { bookId: string }) => {
     fetchNotes();
   }, [bookId]);
 
-  const fetchNotes = async () => {
+  const fetchNotes = () => {
     try {
-      const { data, error } = await supabase
-        .from("notes")
-        .select("*")
-        .eq("book_id", bookId)
-        .order("created_at", { ascending: false });
-
-      if (error) throw error;
-      setNotes(data || []);
+      const stored = localStorage.getItem(`notes_${bookId}`);
+      const data = stored ? JSON.parse(stored) : [];
+      setNotes(data);
+      console.log("Loaded notes:", data);
     } catch (error) {
       console.error("Error fetching notes:", error);
+      setNotes([]);
     }
   };
 
-  const deleteNote = async (id: string) => {
+  const deleteNote = (id: string) => {
     try {
-      const { error } = await supabase
-        .from("notes")
-        .delete()
-        .eq("id", id);
-
-      if (error) throw error;
+      const stored = localStorage.getItem(`notes_${bookId}`);
+      const data = stored ? JSON.parse(stored) : [];
+      const filtered = data.filter((n: Note) => n.id !== id);
+      localStorage.setItem(`notes_${bookId}`, JSON.stringify(filtered));
+      
       toast.success("Note deleted");
       fetchNotes();
     } catch (error) {
@@ -67,15 +63,15 @@ export const NotesList = ({ bookId }: { bookId: string }) => {
                 key={note.id}
                 className="p-3 rounded-lg border bg-card group hover:shadow-md transition-shadow"
               >
-                {note.chapter_title && (
-                  <p className="text-xs font-medium text-muted-foreground mb-1">
-                    {note.chapter_title}
+                {note.text && (
+                  <p className="text-xs font-medium text-muted-foreground mb-2 italic">
+                    "{note.text}"
                   </p>
                 )}
-                <p className="text-sm mb-2 whitespace-pre-wrap">{note.content}</p>
+                <p className="text-sm mb-2 whitespace-pre-wrap">{note.note}</p>
                 <div className="flex items-center justify-between">
                   <span className="text-xs text-muted-foreground">
-                    {new Date(note.created_at).toLocaleDateString()}
+                    {new Date(note.createdAt).toLocaleDateString()}
                   </span>
                   <Button
                     variant="ghost"
