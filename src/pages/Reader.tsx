@@ -35,6 +35,7 @@ const Reader = () => {
   const [rendition, setRendition] = useState<Rendition | null>(null);
   const [bookData, setBookData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState("Loading your book...");
   const [currentLocation, setCurrentLocation] = useState<string>("");
   const [progress, setProgress] = useState(0);
   
@@ -130,14 +131,19 @@ const Reader = () => {
       // Display book IMMEDIATELY at saved location or from beginning
       if (bookData?.current_page) {
         console.log("✅ Resuming from saved page:", bookData.current_page);
+        setLoadingMessage("Resuming from last page...");
         await rend.display(bookData.current_page);
+        
+        // Add a small delay to ensure content is fully rendered before hiding loader
+        setTimeout(() => {
+          setLoading(false);
+        }, 300);
       } else {
         console.log("📖 Starting from beginning (no saved location)");
         await rend.display();
+        setLoading(false);
       }
       
-      // Hide loader NOW - book is visible!
-      setLoading(false);
       console.log("✅ Book displayed! Now generating locations in background...");
 
       // Generate locations IN BACKGROUND (non-blocking) for progress calculation
@@ -246,6 +252,7 @@ const Reader = () => {
       const userId = user.id;
       console.log("Loading book for user:", userId, "bookId:", bookId);
       
+      setLoadingMessage("Loading book metadata...");
       const { data, error } = await dbClient
         .from("books")
         .select("*")
@@ -268,6 +275,7 @@ const Reader = () => {
 
       // Try to download the file from IndexedDB
       console.log("Loading book file from:", data.file_path);
+      setLoadingMessage("Opening your book...");
       const { data: downloadData, error: downloadError } = await dbClient.storage
         .from("books")
         .download(data.file_path);
@@ -607,7 +615,7 @@ const Reader = () => {
             <BookOpen className="h-8 w-8 text-primary absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2" />
           </div>
           <div className="text-center">
-            <p className="text-lg font-medium text-foreground">Loading your book...</p>
+            <p className="text-lg font-medium text-foreground">{loadingMessage}</p>
             <p className="text-sm text-muted-foreground mt-1">This will only take a moment</p>
           </div>
         </div>
